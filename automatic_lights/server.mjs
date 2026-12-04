@@ -7,6 +7,7 @@ import {createHomeAssistant} from './home-assistant.mjs'
 import {enableIntegrationConfig, integrationConfigStatus} from './integration-config.mjs'
 import {createRuntime} from './runtime.mjs'
 import {createDiscovery} from './discovery.mjs'
+import {registerDashboardResources} from './dashboard-resources.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const contentTypes = {html:'text/html; charset=utf-8', js:'text/javascript; charset=utf-8', css:'text/css; charset=utf-8', json:'application/json; charset=utf-8'}
@@ -140,11 +141,12 @@ export async function startCardBridge(runtime, directory) {
 }
 
 export function createApp(runtime, {ingress = '172.30.32.2', cardsDirectory = defaultCardsDirectory,
-  discovery,
+  discovery, ha,
   integrationDirectory = '/homeassistant/custom_components/automatic_lights',
   haConfiguration = '/homeassistant/configuration.yaml'} = {}) {
   const streams = new Set()
   let configurationWrite = Promise.resolve()
+  let cardInstallation = Promise.resolve()
   const server = createServer(async (request, response) => {
     const {pathname, searchParams} = new URL(request.url, 'http://localhost')
     const method = request.method
@@ -225,10 +227,15 @@ export function createApp(runtime, {ingress = '172.30.32.2', cardsDirectory = de
       }
       if (method === 'POST' && pathname === '/api/cards/install') {
         await json(request)
-        await installCards(cardsDirectory)
-        await installIntegration(integrationDirectory)
-        void discovery?.announce()
-        return result(200, await cardStatus(cardsDirectory))
+        const installation = cardInstallation.then(async () => {
+          await installCards(cardsDirectory)
+          await installIntegration(integrationDirectory)
+          void discovery?.announce()
+          const status = await cardStatus(cardsDirectory)
+          return {...status,registration:await registerDashboardResources(ha,status.resources)}
+        })
+        cardInstallation = installation.catch(() => {})
+        return result(200, await installation)
       }
       const file = method === 'GET' && (assets.get(pathname) || (cardPath.test(pathname) && 'web' + pathname))
       if (file) return send(200, await readFile(join(root,file)), contentTypes[file.split('.').at(-1)])
@@ -263,7 +270,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       if (error.code !== 'ENOENT') console.warn('Automatic Lights cards:',error.message)
     }
   }
-  createApp(runtime, {ingress:dev ? '127.0.0.1' : undefined,discovery}).listen(8099, dev ? '127.0.0.1' : '0.0.0.0')
+  createApp(runtime, {ingress:dev ? '127.0.0.1' : undefined,discovery,ha}).listen(8099, dev ? '127.0.0.1' : '0.0.0.0')
   runtime.start()
   async function stop() { discovery.stop(); bridge?.close(); await runtime.stop(); process.exit(0) }
   process.once('SIGTERM',stop)
