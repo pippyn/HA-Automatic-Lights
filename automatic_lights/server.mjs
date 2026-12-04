@@ -6,6 +6,7 @@ import {chmod, copyFile, lstat, mkdir, readdir, readFile, stat, unlink} from 'no
 import {createHomeAssistant} from './home-assistant.mjs'
 import {enableIntegrationConfig, integrationConfigStatus} from './integration-config.mjs'
 import {createRuntime} from './runtime.mjs'
+import {createDiscovery} from './discovery.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const contentTypes = {html:'text/html; charset=utf-8', js:'text/javascript; charset=utf-8', css:'text/css; charset=utf-8', json:'application/json; charset=utf-8'}
@@ -68,8 +69,12 @@ async function installCards(directory) {
 
 async function installIntegration(directory) {
   await mkdir(directory, {recursive:true})
-  for (const file of ['manifest.json','__init__.py']) {
+  for (const file of ['manifest.json','__init__.py','const.py','config_flow.py','strings.json']) {
     await copyFile(join(root,'custom_components/automatic_lights',file), join(directory,file))
+  }
+  await mkdir(join(directory,'translations'), {recursive:true})
+  for (const file of await readdir(join(root,'custom_components/automatic_lights/translations'))) {
+    if (file.endsWith('.json')) await copyFile(join(root,'custom_components/automatic_lights/translations',file),join(directory,'translations',file))
   }
 }
 
@@ -83,6 +88,11 @@ export async function startCardBridge(runtime, directory) {
     if (error.code !== 'ENOENT') throw error
   }
   const server = createServer(async (request,response) => {
+    if (request.method === 'GET' && request.url === '/health') {
+      response.writeHead(200, {'Content-Type':contentTypes.json})
+      response.end(JSON.stringify({service:'automatic_lights'}))
+      return
+    }
     if (request.method === 'POST' && request.url === '/simulation') {
       response.setHeader('Content-Type',contentTypes.json)
       try {
@@ -130,6 +140,7 @@ export async function startCardBridge(runtime, directory) {
 }
 
 export function createApp(runtime, {ingress = '172.30.32.2', cardsDirectory = defaultCardsDirectory,
+  discovery,
   integrationDirectory = '/homeassistant/custom_components/automatic_lights',
   haConfiguration = '/homeassistant/configuration.yaml'} = {}) {
   const streams = new Set()
@@ -216,6 +227,7 @@ export function createApp(runtime, {ingress = '172.30.32.2', cardsDirectory = de
         await json(request)
         await installCards(cardsDirectory)
         await installIntegration(integrationDirectory)
+        void discovery?.announce()
         return result(200, await cardStatus(cardsDirectory))
       }
       const file = method === 'GET' && (assets.get(pathname) || (cardPath.test(pathname) && 'web' + pathname))
@@ -233,10 +245,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dev = process.env.AUTOMATIC_LIGHTS_DEV === '1'
   const ha = createHomeAssistant({token:process.env.SUPERVISOR_TOKEN, core:process.env.AUTOMATIC_LIGHTS_CORE})
   const runtime = await createRuntime(process.env.AUTOMATIC_LIGHTS_CONFIG ?? (dev ? '.data/config.json' : '/data/config.json'), ha)
+  const discovery = createDiscovery({token:dev ? undefined : process.env.SUPERVISOR_TOKEN})
   let bridge
   if (!dev) {
     try {
       bridge = await startCardBridge(runtime,'/homeassistant/.automatic_lights')
+      void discovery.announce()
     } catch (error) {
       console.warn('Automatic Lights card bridge:',error.message)
     }
@@ -249,9 +263,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       if (error.code !== 'ENOENT') console.warn('Automatic Lights cards:',error.message)
     }
   }
-  createApp(runtime, {ingress:dev ? '127.0.0.1' : undefined}).listen(8099, dev ? '127.0.0.1' : '0.0.0.0')
+  createApp(runtime, {ingress:dev ? '127.0.0.1' : undefined,discovery}).listen(8099, dev ? '127.0.0.1' : '0.0.0.0')
   runtime.start()
-  async function stop() { bridge?.close(); await runtime.stop(); process.exit(0) }
+  async function stop() { discovery.stop(); bridge?.close(); await runtime.stop(); process.exit(0) }
   process.once('SIGTERM',stop)
   process.once('SIGINT',stop)
 }

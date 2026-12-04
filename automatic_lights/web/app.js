@@ -1433,7 +1433,7 @@ function cardBuilder(type, title, entityLists) {
   if (isZone) builder.append(box('stack',
     box('stack',el('code','duration_presets'),el('small',t('Opcjonalne czasy w sekundach używane przed odebraniem ustawień strefy.'),{class:'field-help'})),
     presetRows,box('row',button(t('Dodaj czas'), () => { appendPreset().focus();update() }))))
-  const demoHelp = el('p',t('Demo działa na danych przykładowych. Karta na dashboardzie wymaga jednorazowego włączenia integracji w configuration.yaml i restartu Home Assistanta.'),{class:'muted'})
+  const demoHelp = el('p',t('Demo działa na danych przykładowych. Karty wymagają integracji Automatic Lights dodanej w Urządzenia i usługi.'),{class:'muted'})
   demoHelp.append(' ',el('a',t('Instrukcja uruchomienia karty'),{href:'#card-setup'}))
   builder.append(invalid,pre,box('row',copy,toggle),demoHelp,preview)
   update()
@@ -1510,36 +1510,20 @@ function renderCards() {
     const {pre,copy} = yamlOutput(code)
     return box('block',el('h3',title),pre,copy)
   }
-  const integrationYaml = yaml(t('Włącz integrację w Home Assistant'),'automatic_lights:')
-  const configStatus = el('p',t('Sprawdzanie configuration.yaml…'),{role:'status',class:'muted'})
-  function showIntegrationConfig({configured, changed}) {
-    configStatus.classList.remove('error')
-    configStatus.textContent = t(changed ? 'Dopisano wpis z komentarzem. Zrestartuj Home Assistant, aby włączyć integrację.' :
-      configured ? 'Wpis jest już w configuration.yaml. Jeśli został właśnie dodany, zrestartuj Home Assistant.' :
-        'W configuration.yaml brakuje wpisu Automatic Lights.')
-    addIntegration.disabled = configured
-  }
-  const addIntegration = button(t('Dopisz do configuration.yaml'), async () => {
-    addIntegration.disabled = true
-    try {showIntegrationConfig(await request('cards/integration-config','POST',{}))}
-    catch (error) {
-      configStatus.classList.add('error')
-      configStatus.textContent = t(error.message)
-      addIntegration.disabled = false
-    }
+  const addIntegration = button(t('Otwórz integracje Home Assistant'), () => {
+    // Navigate the HA frontend, not this ingress iframe. No internal storage writes.
+    window.top.location.href = '/config/integrations'
   },'primary')
-  addIntegration.disabled = true
-  request('cards/integration-config').then(showIntegrationConfig).catch(() => {
-    configStatus.classList.add('error')
-    configStatus.textContent = t('Nie udało się sprawdzić configuration.yaml. Możesz dodać wpis ręcznie.')
-  })
-  integrationYaml.querySelector('h3').after(el('p',t('Dopisz wpis przyciskiem lub skopiuj go do głównego poziomu configuration.yaml. Po dodaniu zrestartuj Home Assistant. Integracja udostępnia dane stref kartom administratorów przez WebSocket.')),configStatus,box('row',addIntegration))
+  const integrationSetup = box('block',el('h3',t('Włącz integrację w Home Assistant')),
+    el('p',t('Po zainstalowaniu plików zrestartuj Home Assistant jeden raz. W Ustawienia → Urządzenia i usługi potwierdź wykrytą integrację Automatic Lights. Nie trzeba edytować configuration.yaml.')),
+    el('p',t('Jeśli integracja nie została wykryta, wybierz Dodaj integrację i wyszukaj Automatic Lights. Istniejąca konfiguracja YAML zostanie zaimportowana automatycznie.')),
+    box('row',addIntegration))
   const setup = el('section',null,{id:'card-setup','aria-label':t('Instrukcja uruchomienia karty')})
   const steps = el('ol',null,{class:'card-setup'})
   const installStep = el('li')
   installStep.append(box('block',el('h3',t('Skopiuj pliki kart i integracji')),box('row',install,refreshStatus),installation))
   const integrationStep = el('li')
-  integrationStep.append(integrationYaml)
+  integrationStep.append(integrationSetup)
   const resourcesStep = el('li')
   resourcesStep.append(box('block',el('h3',t('Dodaj zasoby dashboardu')),
     el('p',t('W ustawieniach zasobów dashboardu dodaj podane adresy jako moduły JavaScript. Następnie dodaj kartę z YAML-u wygenerowanego poniżej.')),

@@ -56,7 +56,7 @@ Eine optionale Abwesenheitsentität erlaubt es, auf einen leeren Haushalt zu war
 ## Karten für das Home-Assistant-Dashboard
 
 1. Installiere unter **Widgets** die Karten- und Integrationsdateien.
-2. Klicke auf **Zu configuration.yaml hinzufügen** oder ergänze `automatic_lights:` selbst auf der obersten Ebene. Starte Home Assistant neu. Diese einmalige Einrichtung stellt den Karten von Administratoren Zonendaten über WebSocket bereit.
+2. Starte Home Assistant nach der Installation der Integrationsdateien einmal neu. Bestätige unter **Einstellungen → Geräte & Dienste** die entdeckte Integration **Automatic Lights**. Alternativ: **Integration hinzufügen → Automatic Lights**. YAML und Zugangsdaten sind nicht erforderlich. Bestehende YAML-Konfiguration wird automatisch importiert; der alte Eintrag kann danach manuell entfernt werden. Der Dashboard-Zugriff bleibt Administratoren vorbehalten.
 3. Füge die aufgeführten URLs unter **Ressourcen** als JavaScript-Module hinzu. Kopiere anschließend das erzeugte YAML aus dem Panel oder verwende eines der Beispiele unten.
 
 Die **Karte für die Anwesenheitssimulation** zeigt den Status, den Aufzeichnungstag und den nächsten Schaltvorgang. Administratoren können die Simulation ein- und ausschalten. Installiere nach dem Update die Karten- und Integrationsdateien erneut und starte Home Assistant neu.
