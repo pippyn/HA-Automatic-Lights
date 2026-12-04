@@ -7,7 +7,7 @@ import {createHomeAssistant} from './home-assistant.mjs'
 import {enableIntegrationConfig, integrationConfigStatus} from './integration-config.mjs'
 import {createRuntime} from './runtime.mjs'
 import {createDiscovery} from './discovery.mjs'
-import {registerDashboardResources} from './dashboard-resources.mjs'
+import {registerDashboardResources, watchDashboardResources} from './dashboard-resources.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const contentTypes = {html:'text/html; charset=utf-8', js:'text/javascript; charset=utf-8', css:'text/css; charset=utf-8', json:'application/json; charset=utf-8'}
@@ -253,7 +253,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const ha = createHomeAssistant({token:process.env.SUPERVISOR_TOKEN, core:process.env.AUTOMATIC_LIGHTS_CORE})
   const runtime = await createRuntime(process.env.AUTOMATIC_LIGHTS_CONFIG ?? (dev ? '.data/config.json' : '/data/config.json'), ha)
   const discovery = createDiscovery({token:dev ? undefined : process.env.SUPERVISOR_TOKEN})
-  let bridge
+  let bridge, stopResources
   if (!dev) {
     try {
       bridge = await startCardBridge(runtime,'/homeassistant/.automatic_lights')
@@ -265,6 +265,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       if ((await stat(defaultCardsDirectory)).isDirectory()) {
         await installCards(defaultCardsDirectory)
         await installIntegration('/homeassistant/custom_components/automatic_lights')
+        const status = await cardStatus(defaultCardsDirectory)
+        stopResources = watchDashboardResources(runtime,ha,status.resources)
       }
     } catch (error) {
       if (error.code !== 'ENOENT') console.warn('Automatic Lights cards:',error.message)
@@ -272,7 +274,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   createApp(runtime, {ingress:dev ? '127.0.0.1' : undefined,discovery,ha}).listen(8099, dev ? '127.0.0.1' : '0.0.0.0')
   runtime.start()
-  async function stop() { discovery.stop(); bridge?.close(); await runtime.stop(); process.exit(0) }
+  async function stop() { stopResources?.(); discovery.stop(); bridge?.close(); await runtime.stop(); process.exit(0) }
   process.once('SIGTERM',stop)
   process.once('SIGINT',stop)
 }

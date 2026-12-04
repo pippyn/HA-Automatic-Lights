@@ -1,6 +1,34 @@
 const prefix = '/local/automatic-lights-app/'
 const modules = new Set(['automatic-lights.js','automatic-light-zone.js','automatic-lights-simulation.js'])
 
+// Retry after HA finishes starting, and resync on each WebSocket reconnection.
+export function watchDashboardResources(runtime, ha, resources, {retryMs = 30000,
+  register = registerDashboardResources} = {}) {
+  let connected = false, pending = false, timer, stopped = false, generation = 0
+  async function sync() {
+    if (stopped || !connected || pending) return
+    pending = true
+    const attempt = generation
+    let result
+    try { result = await register(ha, resources) } catch { result = {state:'error'} }
+    pending = false
+    if (stopped || !connected) return
+    if (attempt !== generation) return void sync()
+    if (['error','unavailable'].includes(result.state)) {
+      timer = setTimeout(sync, retryMs)
+      timer.unref?.()
+    }
+  }
+  const unsubscribe = runtime.subscribe(status => {
+    if (connected === status.connected) return
+    connected = status.connected
+    generation++
+    clearTimeout(timer)
+    if (connected) void sync()
+  })
+  return () => { stopped = true; clearTimeout(timer); unsubscribe() }
+}
+
 function ownedPath(url) {
   if (typeof url !== 'string' || !url.startsWith(prefix)) return null
   const path = url.split(/[?#]/)[0]
